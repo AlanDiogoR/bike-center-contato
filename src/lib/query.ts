@@ -38,3 +38,13 @@ export function isPlacaUtmSource(search: string): boolean {
   const source = parseNormalizedSearch(search).utm_source;
   return typeof source === "string" && source.trim().toLowerCase() === "placa";
 }
+
+/** Allowlist de valores de UTM: só letras, dígitos, "_", "." e "-". */
+export const UTM_VALUE_PATTERN = /^[\w.\-]+$/;
+
+/** Devolve o valor (com trim) se passar na allowlist; senão `null` (valor descartado). */
+export function sanitizeUtmValue(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return UTM_VALUE_PATTERN.test(trimmed) ? trimmed : null;
+}

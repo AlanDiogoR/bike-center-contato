@@ -93,6 +93,16 @@ describe("vip utils", () => {
   });
 
   describe("readVipUtms", () => {
+    it("descarta valores fora da allowlist /^[\w.\-]+$/", () => {
+      expect(
+        readVipUtms("?utm_source=insta%20gram&utm_campaign=black_friday"),
+      ).toEqual({ utm_source: null, utm_campaign: "black_friday" });
+      expect(readVipUtms("?utm_source=%3Cb%3E&utm_campaign=x%2Fy")).toEqual({
+        utm_source: null,
+        utm_campaign: null,
+      });
+    });
+
     it("lê utm_source e utm_campaign com trim e limite de 120 caracteres", () => {
       expect(readVipUtms("?utm_source=instagram&utm_campaign=black_friday")).toEqual({
         utm_source: "instagram",

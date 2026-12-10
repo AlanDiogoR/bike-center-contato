@@ -1,4 +1,4 @@
-import { parseNormalizedSearch } from "@/lib/query";
+import { parseNormalizedSearch, sanitizeUtmValue } from "@/lib/query";
 
 export type OutboundCategory =
   | "whatsapp"
@@ -21,7 +21,7 @@ export function readCampaignUtms(search: string): Record<string, string> {
   const params = parseNormalizedSearch(search);
   const utms: Record<string, string> = {};
   for (const key of UTM_KEYS) {
-    const value = params[key];
+    const value = sanitizeUtmValue(params[key]);
     if (value) utms[key] = value;
   }
   return utms;

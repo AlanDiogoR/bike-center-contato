@@ -3,6 +3,7 @@ import {
   isPlacaUtmSource,
   normalizeQueryKey,
   parseNormalizedSearch,
+  sanitizeUtmValue,
 } from "./query";
 
 describe("normalizeQueryKey", () => {
@@ -76,5 +77,22 @@ describe("isPlacaUtmSource", () => {
     expect(
       isPlacaUtmSource("?utm_medium=nfc&utm_campaign=placa_balcao"),
     ).toBe(false);
+  });
+});
+
+describe("sanitizeUtmValue", () => {
+  it("aceita letras, dígitos, _, . e -", () => {
+    expect(sanitizeUtmValue("placa")).toBe("placa");
+    expect(sanitizeUtmValue("placa_balcao-2.0")).toBe("placa_balcao-2.0");
+    expect(sanitizeUtmValue("  nfc  ")).toBe("nfc");
+  });
+
+  it("descarta valores fora da allowlist", () => {
+    expect(sanitizeUtmValue("placa balcao")).toBeNull();
+    expect(sanitizeUtmValue("<script>alert(1)</script>")).toBeNull();
+    expect(sanitizeUtmValue("a;b")).toBeNull();
+    expect(sanitizeUtmValue("a/b")).toBeNull();
+    expect(sanitizeUtmValue("")).toBeNull();
+    expect(sanitizeUtmValue(undefined)).toBeNull();
   });
 });
