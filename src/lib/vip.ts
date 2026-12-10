@@ -1,5 +1,5 @@
 import { PHONE_CLARO } from "@/lib/links";
-import { parseNormalizedSearch } from "@/lib/query";
+import { parseNormalizedSearch, sanitizeUtmValue } from "@/lib/query";
 
 /**
  * Comparação literal para que o Next/SWC inline as variáveis no build
@@ -114,10 +114,8 @@ export function readVipUtms(search: string): {
   utm_campaign: string | null;
 } {
   const params = parseNormalizedSearch(search);
-  const rawSource =
-    typeof params.utm_source === "string" ? params.utm_source.trim() : "";
-  const rawCampaign =
-    typeof params.utm_campaign === "string" ? params.utm_campaign.trim() : "";
+  const rawSource = sanitizeUtmValue(params.utm_source) ?? "";
+  const rawCampaign = sanitizeUtmValue(params.utm_campaign) ?? "";
   return {
     utm_source: rawSource ? rawSource.slice(0, 120) : null,
     utm_campaign: rawCampaign ? rawCampaign.slice(0, 120) : null,

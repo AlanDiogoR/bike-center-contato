@@ -62,4 +62,22 @@ describe("trackOutboundClick", () => {
       utm_campaign: "placa_balcao",
     });
   });
+
+  it("descarta UTMs fora da allowlist e mantém as válidas", () => {
+    window.history.pushState(
+      {},
+      "",
+      "/?utm_source=placa&utm_medium=%3Cscript%3E&utm_campaign=a%20b&utm_content=ok-1.2",
+    );
+    const w = window as Window & { dataLayer: Record<string, unknown>[] };
+
+    trackOutboundClick("Teste", "https://example.com", "review");
+
+    expect(w.dataLayer[0]).toMatchObject({
+      utm_source: "placa",
+      utm_content: "ok-1.2",
+    });
+    expect(w.dataLayer[0]).not.toHaveProperty("utm_medium");
+    expect(w.dataLayer[0]).not.toHaveProperty("utm_campaign");
+  });
 });
