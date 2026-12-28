@@ -35,7 +35,7 @@ Copie `.env.example` para `.env.local` e ajuste:
 | `NEXT_PUBLIC_GTM_ID` | Google Tag Manager (opcional) |
 | `NEXT_PUBLIC_FB_PIXEL_ID` | Meta Pixel (opcional) |
 | `VIP_ENABLED` | Flag do formulário VIP (padrão **desligada**; só liga com `"true"` e exige novo deploy) |
-| `TURNSTILE_SITE_KEY` | Site key pública do Cloudflare Turnstile (repassada ao client no build apenas se `VIP_ENABLED=true`) |
+| `TURNSTILE_SITE_KEY` | Site key pública do Cloudflare Turnstile (repassada ao client no build independente de `VIP_ENABLED`, para manter `/sair` ativo mesmo com a captação VIP desligada) |
 | `TURNSTILE_SECRET` | Secret key do Cloudflare Turnstile (somente servidor, na função `/api/vip`) |
 | `SUPABASE_URL` | URL do projeto Supabase (somente servidor, na função `/api/vip`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Chave `service_role` do Supabase — **somente servidor** (Netlify Function `/api/vip`); **nunca** `NEXT_PUBLIC_`, nunca no client. Necessária porque a RPC `vip_lead_signup` só é executável pela `service_role` (PR #16) |
@@ -93,7 +93,7 @@ Nenhuma migration foi aplicada em produção (`ojdhepmhyebupavfgrkg`, `sa-east-1
 4. **Configurar Cloudflare Turnstile:** criar widget para o domínio de produção e obter `TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET` (nunca usar chaves de teste em produção).
 5. **Configurar variáveis no Netlify (`Site settings → Environment variables`):**
    - **Somente servidor (nunca `NEXT_PUBLIC_`):** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `TURNSTILE_SECRET`, `VIP_RATE_SALT` (string aleatória longa), `VIP_ALLOWED_HOSTS` (se usar domínio próprio).
-   - **Públicas (build/browser):** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (somente `/admin`), `TURNSTILE_SITE_KEY` (somente com `VIP_ENABLED=true`).
+   - **Públicas (build/browser):** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (somente `/admin`), `TURNSTILE_SITE_KEY` (repassada sempre no build para manter `/sair` ativo mesmo com `VIP_ENABLED=false`).
 6. **Ligar a feature flag e fazer redeploy:** definir `VIP_ENABLED=true` e disparar um **novo deploy** no Netlify.
 7. **Smoke test pós-deploy:**
    - Abrir `/` e `/?utm_source=placa` (verificar ausência de erros no console/violações de CSP e botão VIP oculto na placa).
