@@ -163,4 +163,72 @@ describe("OptOutForm (/sair)", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("funciona normalmente em /sair com VIP_ENABLED=false quando NEXT_PUBLIC_TURNSTILE_SITE_KEY está definida", async () => {
+    const prevVipEnabled = process.env.VIP_ENABLED;
+    const prevPublicVipEnabled = process.env.NEXT_PUBLIC_VIP_ENABLED;
+    process.env.VIP_ENABLED = "false";
+    process.env.NEXT_PUBLIC_VIP_ENABLED = "";
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = CF_TEST_SITE_KEY;
+
+    try {
+      const fetchMock = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({ ok: true, message: OPTOUT_NEUTRAL_MESSAGE }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+      globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
+
+      let issueToken: ((token: string) => void) | undefined;
+      window.turnstile = {
+        render: vi.fn((_el, opts) => {
+          expect(opts.sitekey).toBe(CF_TEST_SITE_KEY);
+          expect(opts.action).toBe(TURNSTILE_OPTOUT_ACTION);
+          issueToken = opts.callback;
+          return "w-flag-off";
+        }),
+        reset: vi.fn(),
+      };
+
+      render(<OptOutForm />);
+
+      expect(
+        screen.queryByText(/formulário automático está temporariamente desativado/i),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId("optout-turnstile-container"),
+      ).toBeInTheDocument();
+
+      const input = screen.getByLabelText("WhatsApp");
+      fireEvent.focusIn(input);
+      fireEvent.change(input, { target: { value: "(14) 99166-7793" } });
+
+      act(() => {
+        issueToken?.("tok-flag-off");
+      });
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /Confirmar saída da lista/i }),
+      );
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      const status = await screen.findByRole("status");
+      expect(status).toHaveTextContent(OPTOUT_NEUTRAL_MESSAGE);
+    } finally {
+      if (prevVipEnabled === undefined) {
+        delete process.env.VIP_ENABLED;
+      } else {
+        process.env.VIP_ENABLED = prevVipEnabled;
+      }
+      if (prevPublicVipEnabled === undefined) {
+        delete process.env.NEXT_PUBLIC_VIP_ENABLED;
+      } else {
+        process.env.NEXT_PUBLIC_VIP_ENABLED = prevPublicVipEnabled;
+      }
+    }
+  });
 });
