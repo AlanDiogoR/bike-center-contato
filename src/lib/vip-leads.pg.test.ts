@@ -1106,5 +1106,54 @@ describe.skipIf(devePularPg(bin))(
         valor(comoAuth(ADMIN_EMAIL, "select count(*) from public.vip_leads")),
       ).toBe("3");
     });
+
+    test("índice parcial vip_leads_active_created_at_idx existe com predicado opted_out_at IS NULL", () => {
+      const idxInfo = valor(
+        psql(
+          "select i.indisunique::text || ':' || coalesce(pg_get_expr(i.indpred, i.indrelid), '') || ':' || pg_get_indexdef(i.indexrelid) from pg_index i where i.indexrelid = 'public.vip_leads_active_created_at_idx'::regclass",
+        ),
+      );
+      expect(idxInfo).toMatch(/^false:\(opted_out_at IS NULL\):/);
+      expect(idxInfo).toContain("ON public.vip_leads");
+      expect(idxInfo).toContain("created_at DESC");
+      expect(idxInfo).toContain("WHERE (opted_out_at IS NULL)");
+    });
+
+    test("consultas de leads ativos excluem leads com opted_out_at preenchido mesmo após nova tentativa via RPC", () => {
+      // Insere um lead ativo e um lead que fará opt-out
+      ok(
+        comoServiceRole(
+          "select public.vip_lead_signup('Lead Ativo Consulta', '+5514997770001', 'moto', 'v1', 'ig', 'camp1')",
+        ),
+      );
+      ok(
+        comoServiceRole(
+          "select public.vip_lead_signup('Lead Optout Consulta', '+5514997770002', 'bike', 'v1', 'ig', 'camp1')",
+        ),
+      );
+
+      // Admin marca opt-out no segundo lead
+      ok(
+        comoAuth(
+          ADMIN_EMAIL,
+          "update public.vip_leads set opted_out_at = now() where whatsapp_e164 = '+5514997770002'",
+        ),
+      );
+
+      // Tenta recadastrar o mesmo número via RPC após opt-out
+      ok(
+        comoServiceRole(
+          "select public.vip_lead_signup('Lead Optout Recadastro', '+5514997770002', 'ambos', 'v1')",
+        ),
+      );
+
+      const ativos = valor(
+        comoAuth(
+          ADMIN_EMAIL,
+          "select string_agg(whatsapp_e164, ',' order by whatsapp_e164) from public.vip_leads where consent_at is not null and opted_out_at is null and whatsapp_e164 in ('+5514997770001', '+5514997770002')",
+        ),
+      );
+      expect(ativos).toBe("+5514997770001");
+    });
   },
 );
