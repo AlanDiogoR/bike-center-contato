@@ -31,9 +31,9 @@ const nextConfig = {
     NEXT_PUBLIC_VIP_ENABLED:
       process.env.VIP_ENABLED === "true" ? "true" : "",
     NEXT_PUBLIC_TURNSTILE_SITE_KEY:
-      process.env.VIP_ENABLED === "true"
-        ? (process.env.TURNSTILE_SITE_KEY ?? "")
-        : "",
+      process.env.TURNSTILE_SITE_KEY ??
+      process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ??
+      "",
   },
   async redirects() {
     return [

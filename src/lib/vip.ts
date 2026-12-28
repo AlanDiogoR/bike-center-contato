@@ -19,6 +19,10 @@ export const VIP_OPT_OUT_HREF = `https://wa.me/${PHONE_CLARO}?text=SAIR`;
 export const VIP_STORAGE_KEY = "vip_cadastrado";
 
 export const TURNSTILE_ACTION = "vip_signup";
+export const TURNSTILE_OPTOUT_ACTION = "vip_optout";
+
+export const OPTOUT_NEUTRAL_MESSAGE =
+  "Solicitação registrada. Se este número estiver na nossa lista VIP, ele foi removido e não receberá mais ofertas.";
 
 export const VCARD_FILENAME = "bike-center-fartura.vcf";
 export const VCARD_MIME = "text/vcard;charset=utf-8";
@@ -111,13 +115,16 @@ export function downloadVcard(): void {
 
 export function readVipUtms(search: string): {
   utm_source: string | null;
+  utm_medium: string | null;
   utm_campaign: string | null;
 } {
   const params = parseNormalizedSearch(search);
   const rawSource = sanitizeUtmValue(params.utm_source) ?? "";
+  const rawMedium = sanitizeUtmValue(params.utm_medium) ?? "";
   const rawCampaign = sanitizeUtmValue(params.utm_campaign) ?? "";
   return {
     utm_source: rawSource ? rawSource.slice(0, 120) : null,
+    utm_medium: rawMedium ? rawMedium.slice(0, 120) : null,
     utm_campaign: rawCampaign ? rawCampaign.slice(0, 120) : null,
   };
 }

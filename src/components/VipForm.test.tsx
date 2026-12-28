@@ -353,7 +353,7 @@ describe("VipForm e VipEntry", () => {
     window.history.pushState(
       {},
       "",
-      "/?utm_source=instagram&utm_campaign=vip_novembro",
+      "/?utm_source=instagram&utm_medium=stories&utm_campaign=vip_novembro",
     );
 
     const fetchMock = vi.fn(async () => {
@@ -429,6 +429,7 @@ describe("VipForm e VipEntry", () => {
       consent_text_version: CONSENT_TEXT_VERSION,
       turnstile_token: "token-turnstile-123",
       utm_source: "instagram",
+      utm_medium: "stories",
       utm_campaign: "vip_novembro",
       empresa: "",
     });

@@ -93,28 +93,44 @@ describe("vip utils", () => {
   });
 
   describe("readVipUtms", () => {
-    it("descarta valores fora da allowlist /^[\w.\-]+$/", () => {
+    it("descarta valores fora da allowlist /^[\\w.\\-]+$/", () => {
       expect(
-        readVipUtms("?utm_source=insta%20gram&utm_campaign=black_friday"),
-      ).toEqual({ utm_source: null, utm_campaign: "black_friday" });
-      expect(readVipUtms("?utm_source=%3Cb%3E&utm_campaign=x%2Fy")).toEqual({
+        readVipUtms(
+          "?utm_source=insta%20gram&utm_medium=bio%20link&utm_campaign=black_friday",
+        ),
+      ).toEqual({
         utm_source: null,
+        utm_medium: null,
+        utm_campaign: "black_friday",
+      });
+      expect(
+        readVipUtms("?utm_source=%3Cb%3E&utm_medium=a%2Fb&utm_campaign=x%2Fy"),
+      ).toEqual({
+        utm_source: null,
+        utm_medium: null,
         utm_campaign: null,
       });
     });
 
-    it("lê utm_source e utm_campaign com trim e limite de 120 caracteres", () => {
-      expect(readVipUtms("?utm_source=instagram&utm_campaign=black_friday")).toEqual({
+    it("lê utm_source, utm_medium e utm_campaign com trim e limite de 120 caracteres", () => {
+      expect(
+        readVipUtms(
+          "?utm_source=instagram&utm_medium=stories&utm_campaign=black_friday",
+        ),
+      ).toEqual({
         utm_source: "instagram",
+        utm_medium: "stories",
         utm_campaign: "black_friday",
       });
       expect(readVipUtms("")).toEqual({
         utm_source: null,
+        utm_medium: null,
         utm_campaign: null,
       });
       const longVal = "a".repeat(150);
-      const res = readVipUtms(`?utm_source=${longVal}`);
+      const res = readVipUtms(`?utm_source=${longVal}&utm_medium=${longVal}`);
       expect(res.utm_source).toHaveLength(120);
+      expect(res.utm_medium).toHaveLength(120);
       expect(res.utm_campaign).toBeNull();
     });
   });
