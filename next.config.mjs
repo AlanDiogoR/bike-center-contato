@@ -1,5 +1,40 @@
-const CSP_REPORT_ONLY =
-  "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.googletagmanager.com https://connect.facebook.net; frame-src https://challenges.cloudflare.com https://www.googletagmanager.com; connect-src 'self' https://challenges.cloudflare.com https://www.google-analytics.com https://*.google-analytics.com https://www.facebook.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const DEFAULT_SUPABASE_ORIGIN = "https://ojdhepmhyebupavfgrkg.supabase.co";
+
+function resolveSupabaseOrigin() {
+  const candidates = [
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.SUPABASE_URL,
+  ];
+  for (const raw of candidates) {
+    const trimmed = (raw ?? "").trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === "https:") {
+        return parsed.origin;
+      }
+    } catch {
+      // Ignora URL inválida e mantém fallback padrão
+    }
+  }
+  return DEFAULT_SUPABASE_ORIGIN;
+}
+
+const SUPABASE_ORIGIN = resolveSupabaseOrigin();
+
+const CSP_ENFORCED = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.googletagmanager.com https://connect.facebook.net",
+  "frame-src https://challenges.cloudflare.com https://www.googletagmanager.com",
+  `connect-src 'self' ${SUPABASE_ORIGIN} https://challenges.cloudflare.com https://www.google-analytics.com https://*.google-analytics.com https://www.facebook.com`,
+  "img-src 'self' data: https:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
 
 /**
  * Permissions-Policy restrita. clipboard-write e web-share ficam liberados só
@@ -49,6 +84,11 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: [
+          {
+            key: "Strict-Transport-Security",
+            value: "max-age=63072000; includeSubDomains; preload",
+          },
+          { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           {
             key: "Referrer-Policy",
@@ -56,8 +96,8 @@ const nextConfig = {
           },
           { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
           {
-            key: "Content-Security-Policy-Report-Only",
-            value: CSP_REPORT_ONLY,
+            key: "Content-Security-Policy",
+            value: CSP_ENFORCED,
           },
         ],
       },
