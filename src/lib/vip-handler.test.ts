@@ -662,6 +662,7 @@ describe("handleVip (/api/vip)", () => {
           whatsapp: "(14) 99166-7793",
           interesse: "moto",
           utm_source: "placa_qr",
+          utm_medium: "nfc",
           utm_campaign: "verao",
         }),
       ),
@@ -688,6 +689,7 @@ describe("handleVip (/api/vip)", () => {
       p_consent_text_version: CONSENT_TEXT_VERSION,
       p_utm_source: "placa_qr",
       p_utm_campaign: "verao",
+      p_utm_medium: "nfc",
     });
 
     // Consentimento ausente -> 400

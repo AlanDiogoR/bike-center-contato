@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useCallback,
   useEffect,
@@ -241,7 +242,7 @@ export function VipForm() {
     const utms =
       typeof window !== "undefined"
         ? readVipUtms(window.location.search)
-        : { utm_source: null, utm_campaign: null };
+        : { utm_source: null, utm_medium: null, utm_campaign: null };
 
     setSubmitting(true);
     try {
@@ -258,6 +259,7 @@ export function VipForm() {
           consent_text_version: CONSENT_TEXT_VERSION,
           turnstile_token: turnstileToken,
           utm_source: utms.utm_source,
+          utm_medium: utms.utm_medium,
           utm_campaign: utms.utm_campaign,
           empresa: "",
         }),
@@ -462,7 +464,7 @@ export function VipForm() {
         {submitting ? "Enviando…" : "Entrar na lista VIP"}
       </button>
 
-      <div className="text-center">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center">
         <a
           href={VIP_OPT_OUT_HREF}
           target="_blank"
@@ -471,6 +473,12 @@ export function VipForm() {
         >
           Sair da lista
         </a>
+        <Link
+          href="/sair"
+          className="inline-block text-xs font-semibold text-muted underline"
+        >
+          Descadastrar pelo site
+        </Link>
       </div>
     </form>
   );

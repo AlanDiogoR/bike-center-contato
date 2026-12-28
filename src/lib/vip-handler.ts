@@ -34,7 +34,7 @@ export interface VipHandlerDeps {
   now?: number | (() => number);
 }
 
-function readEnv(env: VipEnvSource | undefined, key: string): string {
+export function readEnv(env: VipEnvSource | undefined, key: string): string {
   if (!env) return "";
   if (typeof (env as { get?: unknown }).get === "function") {
     return ((env as { get(k: string): string | undefined }).get(key) ?? "").trim();
@@ -73,7 +73,7 @@ export function getAllowedHosts(env: VipEnvSource | undefined): string[] {
   return Array.from(hosts);
 }
 
-function isAllowedOrigin(
+export function isAllowedOrigin(
   originHeader: string | null,
   allowedHosts: readonly string[],
 ): boolean {
@@ -88,13 +88,13 @@ function isAllowedOrigin(
   return false;
 }
 
-function resolveNow(now: VipHandlerDeps["now"]): number {
+export function resolveNow(now: VipHandlerDeps["now"]): number {
   if (typeof now === "function") return now();
   if (typeof now === "number") return now;
   return Date.now();
 }
 
-function jsonResponse(
+export function jsonResponse(
   status: number,
   payload: Record<string, unknown>,
   extraHeaders?: Record<string, string>,
@@ -116,12 +116,12 @@ export function hashIpKey(salt: string, ip: string): string {
   return `ip:${digest}`;
 }
 
-function extractClientIp(req: Request): string | null {
+export function extractClientIp(req: Request): string | null {
   const nfIp = req.headers.get("x-nf-client-connection-ip")?.trim();
   return nfIp || null;
 }
 
-function parseStoredTimestamps(raw: unknown): number[] {
+export function parseStoredTimestamps(raw: unknown): number[] {
   if (raw == null) return [];
   let data: unknown = raw;
   if (typeof raw === "string") {
@@ -139,6 +139,105 @@ function parseStoredTimestamps(raw: unknown): number[] {
   return list.filter(
     (item): item is number => typeof item === "number" && Number.isFinite(item),
   );
+}
+
+export async function checkIpRateLimit(options: {
+  rateStore: VipRateStore | undefined;
+  rateKey: string;
+  currentNow: number;
+  maxAttempts?: number;
+  windowMs?: number;
+}): Promise<Response | null> {
+  const maxAttempts = options.maxAttempts ?? VIP_RATE_LIMIT_MAX;
+  const windowMs = options.windowMs ?? VIP_RATE_LIMIT_WINDOW_MS;
+  try {
+    if (!options.rateStore) {
+      throw new Error("rateStore ausente");
+    }
+    const rawStored = await options.rateStore.get(options.rateKey, {
+      type: "json",
+    });
+    const timestamps = parseStoredTimestamps(rawStored);
+    const active = timestamps.filter(
+      (ts) => options.currentNow - ts < windowMs,
+    );
+
+    if (active.length >= maxAttempts) {
+      const oldest = Math.min(...active);
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((oldest + windowMs - options.currentNow) / 1000),
+      );
+      return jsonResponse(
+        429,
+        { ok: false, error: "muitas_tentativas" },
+        { "Retry-After": String(retryAfterSec) },
+      );
+    }
+
+    const updated = [...active, options.currentNow];
+    if (typeof options.rateStore.setJSON === "function") {
+      await options.rateStore.setJSON(options.rateKey, updated);
+    } else if (typeof options.rateStore.set === "function") {
+      await options.rateStore.set(options.rateKey, JSON.stringify(updated));
+    } else {
+      throw new Error("rateStore sem método de escrita");
+    }
+    return null;
+  } catch {
+    return jsonResponse(503, { ok: false, error: "indisponivel" });
+  }
+}
+
+export async function verifyTurnstileToken(options: {
+  fetch: typeof globalThis.fetch;
+  secret: string;
+  token: string;
+  remoteIp: string;
+  expectedAction: string;
+  allowedHosts: readonly string[];
+}): Promise<boolean> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), TURNSTILE_TIMEOUT_MS);
+  try {
+    const formParams = new URLSearchParams({
+      secret: options.secret,
+      response: options.token,
+      remoteip: options.remoteIp,
+    });
+    const verifyRes = await options.fetch(TURNSTILE_SITEVERIFY_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: formParams.toString(),
+      signal: controller.signal,
+    });
+
+    if (!verifyRes.ok) {
+      return false;
+    }
+    const verifyJson = (await verifyRes.json()) as {
+      success?: unknown;
+      action?: unknown;
+      hostname?: unknown;
+    };
+    const verifiedHostname =
+      typeof verifyJson?.hostname === "string"
+        ? verifyJson.hostname.trim().toLowerCase()
+        : "";
+    return Boolean(
+      verifyJson &&
+        verifyJson.success === true &&
+        verifyJson.action === options.expectedAction &&
+        verifiedHostname &&
+        options.allowedHosts.includes(verifiedHostname),
+    );
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 function parseOptionalUtm(value: unknown): { ok: true; value: string | null } | { ok: false } {
@@ -240,88 +339,28 @@ export async function handleVip(
   }
   const rateKey = hashIpKey(vipRateSalt, clientIp);
   const currentNow = resolveNow(deps.now);
-
-  try {
-    if (!deps.rateStore) {
-      throw new Error("rateStore ausente");
-    }
-    const rawStored = await deps.rateStore.get(rateKey, { type: "json" });
-    const timestamps = parseStoredTimestamps(rawStored);
-    const active = timestamps.filter(
-      (ts) => currentNow - ts < VIP_RATE_LIMIT_WINDOW_MS,
-    );
-
-    if (active.length >= VIP_RATE_LIMIT_MAX) {
-      const oldest = Math.min(...active);
-      const retryAfterSec = Math.max(
-        1,
-        Math.ceil((oldest + VIP_RATE_LIMIT_WINDOW_MS - currentNow) / 1000),
-      );
-      return jsonResponse(
-        429,
-        { ok: false, error: "muitas_tentativas" },
-        { "Retry-After": String(retryAfterSec) },
-      );
-    }
-
-    const updated = [...active, currentNow];
-    if (typeof deps.rateStore.setJSON === "function") {
-      await deps.rateStore.setJSON(rateKey, updated);
-    } else if (typeof deps.rateStore.set === "function") {
-      await deps.rateStore.set(rateKey, JSON.stringify(updated));
-    } else {
-      throw new Error("rateStore sem método de escrita");
-    }
-  } catch {
-    return jsonResponse(503, { ok: false, error: "indisponivel" });
+  const rateLimitResponse = await checkIpRateLimit({
+    rateStore: deps.rateStore,
+    rateKey,
+    currentNow,
+  });
+  if (rateLimitResponse) {
+    return rateLimitResponse;
   }
 
   // 5. Turnstile siteverify (form-urlencoded: secret, response, remoteip; timeout 5 s)
   const turnstileToken =
     typeof body.turnstile_token === "string" ? body.turnstile_token.trim() : "";
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), TURNSTILE_TIMEOUT_MS);
-  try {
-    const formParams = new URLSearchParams({
-      secret: turnstileSecret,
-      response: turnstileToken,
-      remoteip: clientIp,
-    });
-    const verifyRes = await deps.fetch(TURNSTILE_SITEVERIFY_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: formParams.toString(),
-      signal: controller.signal,
-    });
-
-    if (!verifyRes.ok) {
-      return jsonResponse(403, { ok: false, error: "captcha" });
-    }
-    const verifyJson = (await verifyRes.json()) as {
-      success?: unknown;
-      action?: unknown;
-      hostname?: unknown;
-    };
-    const verifiedHostname =
-      typeof verifyJson?.hostname === "string"
-        ? verifyJson.hostname.trim().toLowerCase()
-        : "";
-    if (
-      !verifyJson ||
-      verifyJson.success !== true ||
-      verifyJson.action !== TURNSTILE_ACTION ||
-      !verifiedHostname ||
-      !allowedHosts.includes(verifiedHostname)
-    ) {
-      return jsonResponse(403, { ok: false, error: "captcha" });
-    }
-  } catch {
+  const captchaOk = await verifyTurnstileToken({
+    fetch: deps.fetch,
+    secret: turnstileSecret,
+    token: turnstileToken,
+    remoteIp: clientIp,
+    expectedAction: TURNSTILE_ACTION,
+    allowedHosts,
+  });
+  if (!captchaOk) {
     return jsonResponse(403, { ok: false, error: "captcha" });
-  } finally {
-    clearTimeout(timeoutId);
   }
 
   // 6. Validação do corpo (mesmas regras do banco, normalizando WhatsApp no servidor)
@@ -363,8 +402,9 @@ export async function handleVip(
   }
 
   const utmSourceParsed = parseOptionalUtm(body.utm_source);
+  const utmMediumParsed = parseOptionalUtm(body.utm_medium);
   const utmCampaignParsed = parseOptionalUtm(body.utm_campaign);
-  if (!utmSourceParsed.ok || !utmCampaignParsed.ok) {
+  if (!utmSourceParsed.ok || !utmMediumParsed.ok || !utmCampaignParsed.ok) {
     return jsonResponse(400, { ok: false, error: "dados_invalidos" });
   }
 
@@ -385,6 +425,7 @@ export async function handleVip(
         p_consent_text_version: CONSENT_TEXT_VERSION,
         p_utm_source: utmSourceParsed.value,
         p_utm_campaign: utmCampaignParsed.value,
+        p_utm_medium: utmMediumParsed.value,
       }),
     });
 

@@ -323,11 +323,11 @@ describe.skipIf(devePularPg(bin))(
         ).toBe("f");
       }
 
-      // Privilégios de EXECUTE em public.vip_lead_signup: apenas service_role
+      // Privilégios de EXECUTE em public.vip_lead_signup (7 args): apenas service_role
       expect(
         valor(
           psql(
-            "select has_function_privilege('anon', 'public.vip_lead_signup(text,text,text,text,text,text)'::regprocedure, 'execute')::text",
+            "select has_function_privilege('anon', 'public.vip_lead_signup(text,text,text,text,text,text,text)'::regprocedure, 'execute')::text",
           ),
         ),
       ).toBe("false");
@@ -335,7 +335,7 @@ describe.skipIf(devePularPg(bin))(
       expect(
         valor(
           psql(
-            "select has_function_privilege('authenticated', 'public.vip_lead_signup(text,text,text,text,text,text)'::regprocedure, 'execute')::text",
+            "select has_function_privilege('authenticated', 'public.vip_lead_signup(text,text,text,text,text,text,text)'::regprocedure, 'execute')::text",
           ),
         ),
       ).toBe("false");
@@ -343,10 +343,19 @@ describe.skipIf(devePularPg(bin))(
       expect(
         valor(
           psql(
-            "select has_function_privilege('service_role', 'public.vip_lead_signup(text,text,text,text,text,text)'::regprocedure, 'execute')::text",
+            "select has_function_privilege('service_role', 'public.vip_lead_signup(text,text,text,text,text,text,text)'::regprocedure, 'execute')::text",
           ),
         ),
       ).toBe("true");
+
+      // Privilégios de EXECUTE em public.vip_lead_opt_out: apenas service_role
+      expect(
+        valor(
+          psql(
+            "select has_function_privilege('anon', 'public.vip_lead_opt_out(text)'::regprocedure, 'execute')::text || ':' || has_function_privilege('authenticated', 'public.vip_lead_opt_out(text)'::regprocedure, 'execute')::text || ':' || has_function_privilege('service_role', 'public.vip_lead_opt_out(text)'::regprocedure, 'execute')::text",
+          ),
+        ),
+      ).toBe("false:false:true");
 
       // Nenhuma função em public é executável por anon
       const fnsAnon = valor(
@@ -358,17 +367,24 @@ describe.skipIf(devePularPg(bin))(
 
       const rpcMeta = valor(
         psql(
-          "select p.prosecdef::text || ':' || pg_get_function_result(p.oid) || ':' || coalesce(array_to_string(p.proconfig, ';'), '') from pg_proc p where p.oid = 'public.vip_lead_signup(text,text,text,text,text,text)'::regprocedure",
+          "select p.prosecdef::text || ':' || pg_get_function_result(p.oid) || ':' || coalesce(array_to_string(p.proconfig, ';'), '') from pg_proc p where p.oid = 'public.vip_lead_signup(text,text,text,text,text,text,text)'::regprocedure",
         ),
       );
       expect(rpcMeta).toBe("true:void:search_path=public, pg_temp");
 
       const publicExec = valor(
         psql(
-          "select exists(select 1 from aclexplode((select proacl from pg_proc where oid = 'public.vip_lead_signup(text,text,text,text,text,text)'::regprocedure)) a where a.grantee = 0)::text",
+          "select exists(select 1 from aclexplode((select proacl from pg_proc where oid = 'public.vip_lead_signup(text,text,text,text,text,text,text)'::regprocedure)) a where a.grantee = 0)::text",
         ),
       );
       expect(publicExec).toBe("false");
+
+      const publicExecOptOut = valor(
+        psql(
+          "select exists(select 1 from aclexplode((select proacl from pg_proc where oid = 'public.vip_lead_opt_out(text)'::regprocedure)) a where a.grantee = 0)::text",
+        ),
+      );
+      expect(publicExecOptOut).toBe("false");
 
       // Chamada real: anon e authenticated falham com permission denied; service_role passa
       negado(
@@ -913,7 +929,8 @@ describe.skipIf(devePularPg(bin))(
           grant select on table auth.users to vip_owner;
           grant execute on all functions in schema auth to vip_owner;
           alter table public.vip_leads owner to vip_owner;
-          alter function public.vip_lead_signup(text, text, text, text, text, text) owner to vip_owner;
+          alter function public.vip_lead_signup(text, text, text, text, text, text, text) owner to vip_owner;
+          alter function public.vip_lead_opt_out(text) owner to vip_owner;
           alter function public.is_vip_admin() owner to vip_owner;
           alter function public.vip_leads_force_consent_at() owner to vip_owner;
         `),
@@ -943,7 +960,7 @@ describe.skipIf(devePularPg(bin))(
           ),
         ),
       ).toBe(
-        "is_vip_admin=vip_owner,vip_lead_signup=vip_owner,vip_leads_force_consent_at=vip_owner",
+        "is_vip_admin=vip_owner,vip_lead_opt_out=vip_owner,vip_lead_signup=vip_owner,vip_leads_force_consent_at=vip_owner",
       );
 
       // service_role insere via RPC sob FORCE RLS mesmo com dono sem superuser/BYPASSRLS
@@ -1154,6 +1171,91 @@ describe.skipIf(devePularPg(bin))(
         ),
       );
       expect(ativos).toBe("+5514997770001");
+    });
+
+    test("utm_medium é persistido pela RPC vip_lead_signup e rejeita valores acima de 120 caracteres", () => {
+      ok(
+        comoServiceRole(
+          "select public.vip_lead_signup('Lead UTM Medium', '+5514998880001', 'ambos', 'v1', 'instagram', 'promo_vera', 'stories')",
+        ),
+      );
+      expect(
+        valor(
+          psql(
+            "select coalesce(utm_source,'') || '|' || coalesce(utm_medium,'') || '|' || coalesce(utm_campaign,'') from public.vip_leads where whatsapp_e164 = '+5514998880001'",
+          ),
+        ),
+      ).toBe("instagram|stories|promo_vera");
+
+      negado(
+        comoServiceRole(
+          "select public.vip_lead_signup('UTM Medium Grande', '+5514998880002', 'moto', 'v1', 'ig', 'camp', repeat('m', 121))",
+        ),
+        /Dados de cadastro inválidos/,
+      );
+    });
+
+    test("RPC vip_lead_opt_out é restrita a service_role, valida telefone, é idempotente e neutra", () => {
+      negado(
+        comoAnon("select public.vip_lead_opt_out('+5514998880001')"),
+        /permission denied for function vip_lead_opt_out/,
+      );
+      negado(
+        comoAuth(
+          ADMIN_EMAIL,
+          "select public.vip_lead_opt_out('+5514998880001')",
+        ),
+        /permission denied for function vip_lead_opt_out/,
+      );
+      negado(
+        comoServiceRole("select public.vip_lead_opt_out('12345')"),
+        /Dados de descadastro inválidos/,
+      );
+
+      // Número inexistente: retorna void sem erro e sem alterar nada
+      const rInexistente = comoServiceRole(
+        "select public.vip_lead_opt_out('+5514999998888')",
+      );
+      ok(rInexistente);
+      expect(rInexistente.stdout.trim()).toBe("");
+
+      // Marca opt-out no lead existente
+      const rOpt1 = comoServiceRole(
+        "select public.vip_lead_opt_out('+5514998880001')",
+      );
+      ok(rOpt1);
+      expect(rOpt1.stdout).toBe(rInexistente.stdout);
+
+      const primeiroTs = valor(
+        psql(
+          "select opted_out_at::text from public.vip_leads where whatsapp_e164 = '+5514998880001'",
+        ),
+      );
+      expect(primeiroTs.length).toBeGreaterThan(0);
+
+      // Segunda chamada mantém o timestamp do primeiro opt-out
+      ok(
+        psql("select pg_sleep(0.05)"),
+      );
+      ok(
+        comoServiceRole("select public.vip_lead_opt_out('+5514998880001')"),
+      );
+      const segundoTs = valor(
+        psql(
+          "select opted_out_at::text from public.vip_leads where whatsapp_e164 = '+5514998880001'",
+        ),
+      );
+      expect(segundoTs).toBe(primeiroTs);
+
+      // Lead deixa de aparecer em consultas ativas
+      expect(
+        valor(
+          comoAuth(
+            ADMIN_EMAIL,
+            "select count(*) from public.vip_leads where consent_at is not null and opted_out_at is null and whatsapp_e164 = '+5514998880001'",
+          ),
+        ),
+      ).toBe("0");
     });
   },
 );
